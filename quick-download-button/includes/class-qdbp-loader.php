@@ -13,6 +13,7 @@ class QDBP_Loader {
 
         // ── Feature modules ────────────────────────────────────────────────
         require_once QDBN__PLUGIN_DIR . 'includes/class-qdbp-settings.php';
+        require_once QDBN__PLUGIN_DIR . 'includes/class-qdbp-button-registry.php';
         require_once QDBN__PLUGIN_DIR . 'includes/class-qdbp-analytics.php';
         require_once QDBN__PLUGIN_DIR . 'includes/class-qdbp-email-gate.php';
         require_once QDBN__PLUGIN_DIR . 'includes/class-qdbp-download-limit.php';
@@ -38,6 +39,7 @@ class QDBP_Loader {
         }
 
         // ── Boot each module ───────────────────────────────────────────────
+        QDBP_Button_Registry::init();
         QDBP_Analytics::init();
         QDBP_Email_Gate::init();
         QDBP_Download_Limit::init();

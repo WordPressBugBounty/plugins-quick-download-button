@@ -20,7 +20,9 @@ defined( 'ABSPATH' ) || exit;
  *   qdb_button_data_atts  — inject data-qdb-email-gate onto the button.
  *   qdb_shortcode_atts    — register the email_gate shortcode attribute.
  *   qdb_gate_html         — output the hidden email form inside the wrapper.
- *   qdb_can_download      — secondary server-side gate check (optional).
+ *
+ * Server-side enforcement: the download endpoint (QDBP_Button_Registry::authorize)
+ * refuses email-gated buttons unless visitor_unlocked() sees a valid signed cookie.
  *   qdbp_localize_data    — pass gate config to Pro frontend JS.
  *
  * Captured leads are stored in {prefix}qdb_leads.
@@ -172,15 +174,30 @@ class QDBP_Email_Gate {
         wp_send_json_success( array( 'message' => __( 'Thank you! Your download is starting.', 'quick-download-button' ) ) );
     }
 
-    /** Check if the visitor has already passed the gate. */
+    /**
+     * Check if the visitor has already passed the gate.
+     *
+     * The cookie is "<expiry>.<signature>"; a forged or expired value is rejected.
+     */
     public static function visitor_unlocked() {
-        return ! empty( $_COOKIE[ self::COOKIE_KEY ] );
+        if ( empty( $_COOKIE[ self::COOKIE_KEY ] ) || ! is_string( $_COOKIE[ self::COOKIE_KEY ] ) ) {
+            return false;
+        }
+        $parts = explode( '.', sanitize_text_field( wp_unslash( $_COOKIE[ self::COOKIE_KEY ] ) ), 2 );
+        if ( 2 !== count( $parts ) || ! ctype_digit( $parts[0] ) || (int) $parts[0] < time() ) {
+            return false;
+        }
+        return hash_equals( self::cookie_signature( (int) $parts[0] ), $parts[1] );
     }
 
-    /** Set the unlock cookie. */
+    private static function cookie_signature( $expiry ) {
+        return hash_hmac( 'sha256', 'qdbp_email_unlock|' . (int) $expiry, wp_salt( 'auth' ) );
+    }
+
+    /** Set the signed unlock cookie. */
     private static function set_unlock_cookie() {
         $expiry = time() + ( self::COOKIE_DAYS * DAY_IN_SECONDS );
-        setcookie( self::COOKIE_KEY, '1', $expiry, COOKIEPATH, COOKIE_DOMAIN, is_ssl(), true );
+        setcookie( self::COOKIE_KEY, $expiry . '.' . self::cookie_signature( $expiry ), $expiry, COOKIEPATH, COOKIE_DOMAIN, is_ssl(), true );
     }
 
     /** Store a captured email lead, skipping if email already exists. */

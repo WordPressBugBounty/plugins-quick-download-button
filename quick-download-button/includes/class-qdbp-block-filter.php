@@ -50,6 +50,35 @@ class QDBP_Block_Filter {
         $gate_html  = ''; // injected AFTER <quick-download-button-info>
         $info_html  = ''; // injected INSIDE <quick-download-button-info>
 
+        // ── Register the button server-side ────────────────────────────────
+        // The download target is read from the block's saved markup (post
+        // content), never from the download request.
+        $post_id  = (int) get_the_ID();
+        $btn_html = self::button_attributes( $content );
+        $is_ext   = isset( $btn_html['data-have-external'] ) && 'true' === $btn_html['data-have-external'];
+        $aid      = (int) ( $btn_html['data-attachment-id'] ?? 0 ) - (int) ( $btn_html['data-page-id'] ?? 0 );
+
+        $ref = QDBP_Button_Registry::register(
+            $post_id,
+            array(
+                'btn_id'          => $btn_id,
+                'attachment_id'   => $is_ext ? 0 : $aid,
+                'external_url'    => $is_ext ? ( $btn_html['data-external-url'] ?? '' ) : '',
+                'user_must_be'    => $attrs['user_role'] ?? '',
+                'passcode'        => $attrs['passcode'] ?? '',
+                'email_gate'      => ! empty( $attrs['emailGate'] ),
+                'dl_limit'        => $attrs['dlLimit'] ?? 0,
+                'dl_limit_window' => $attrs['dlLimitWindow'] ?? 24,
+                'dl_limit_msg'    => $attrs['dlLimitMsg'] ?? '',
+                'expiry_hours'    => $attrs['expiryHours'] ?? 0,
+                'expiry_clicks'   => $attrs['expiryClicks'] ?? 0,
+                'expiry_msg'      => $attrs['expiryMsg'] ?? __( 'This download link has expired.', 'quick-download-button' ),
+            )
+        );
+        if ( $ref ) {
+            $data_attrs .= ' data-qdb-post="' . esc_attr( $post_id ) . '" data-qdb-ref="' . esc_attr( $ref ) . '"';
+        }
+
         // ── Email Gate ─────────────────────────────────────────────────────
         if ( ! empty( $attrs['emailGate'] ) && ! QDBP_Email_Gate::visitor_unlocked() ) {
             $data_attrs .= ' data-qdb-email-gate="1"';
@@ -59,18 +88,10 @@ class QDBP_Block_Filter {
         }
 
         // ── Passcode Gate ──────────────────────────────────────────────────
-        if ( ! empty( $attrs['passcode'] ) && ! QDBP_Passcode::is_unlocked( $btn_id ) ) {
+        if ( ! empty( $attrs['passcode'] ) && ! ( $ref && QDBP_Passcode::is_unlocked( $post_id, $ref ) ) ) {
             $data_attrs .= ' data-qdb-passcode="1"';
             $label       = esc_html( $attrs['passcodeLabel'] ?? __( 'Enter passcode to download', 'quick-download-button' ) );
             $gate_html  .= self::passcode_gate_html( $label );
-
-            // Store passcode server-side for AJAX verification.
-            if ( $btn_id ) {
-                set_transient( 'qdbp_pc_' . $btn_id, array(
-                    'code'  => $attrs['passcode'],
-                    'error' => '',   // blocks have no per-button error attr; use default
-                ), DAY_IN_SECONDS );
-            }
         }
 
         // ── Download Limit ─────────────────────────────────────────────────
@@ -80,11 +101,6 @@ class QDBP_Block_Filter {
             $limit   = (int) $attrs['dlLimit'];
             $window  = (int) ( $attrs['dlLimitWindow'] ?? 24 );
             $msg     = $attrs['dlLimitMsg'] ?? '';
-
-            // Store settings so check_limit() can enforce server-side at download time.
-            if ( $btn_id ) {
-                QDBP_Download_Limit::store_settings( $btn_id, $limit, $window, $msg );
-            }
 
             $count   = QDBP_Download_Limit::get_count_for_ip( $ip, $user_id, $window, $btn_id );
 
@@ -100,12 +116,6 @@ class QDBP_Block_Filter {
 
         if ( ( $exp_hours > 0 || $exp_clicks > 0 ) && $btn_id ) {
             $data_attrs .= ' data-qdb-expiry="1"';
-            QDBP_Expiring_Links::store_settings(
-                $btn_id,
-                $exp_hours,
-                $exp_clicks,
-                $attrs['expiryMsg'] ?? __( 'This download link has expired.', 'quick-download-button' )
-            );
         }
 
         // ── Download Counter ───────────────────────────────────────────────
@@ -179,6 +189,42 @@ class QDBP_Block_Filter {
         }
 
         return $content;
+    }
+
+    /**
+     * Read the data-* attributes of the download <button> in saved block markup.
+     *
+     * @param  string $html Block HTML.
+     * @return array  Attribute name => decoded value.
+     */
+    private static function button_attributes( $html ) {
+        $wanted = array( 'data-attachment-id', 'data-page-id', 'data-have-external', 'data-external-url' );
+        $out    = array();
+
+        if ( class_exists( 'WP_HTML_Tag_Processor' ) ) {
+            $p = new WP_HTML_Tag_Processor( $html );
+            while ( $p->next_tag( 'button' ) ) {
+                if ( $p->has_class( 'g-btn' ) && $p->has_class( 'f-l' ) ) {
+                    foreach ( $wanted as $name ) {
+                        $val = $p->get_attribute( $name );
+                        if ( is_string( $val ) ) {
+                            $out[ $name ] = $val;
+                        }
+                    }
+                    break;
+                }
+            }
+            return $out;
+        }
+
+        if ( preg_match( '/<button\b[^>]*\bclass="[^"]*\bg-btn\b[^"]*\bf-l\b[^"]*"[^>]*>/i', $html, $m ) ) {
+            foreach ( $wanted as $name ) {
+                if ( preg_match( '/\s' . preg_quote( $name, '/' ) . '="([^"]*)"/i', $m[0], $a ) ) {
+                    $out[ $name ] = html_entity_decode( $a[1], ENT_QUOTES, 'UTF-8' );
+                }
+            }
+        }
+        return $out;
     }
 
     // ── Form HTML builders ─────────────────────────────────────────────────

@@ -4,7 +4,7 @@
  * Plugin Name: Quick Download Button
  * Plugin URI: https://github.com/kusimo/quick-download-button
  * Description: Create download buttons with countdown timers and file links. Upgrade to unlock email capture, analytics, and secure downloads.
- * Version: 1.4.0
+ * Version: 1.4.1
  * Author: sidocode
  * Author URI: https://www.sidocode.com
  * License: GPL-2.0+
@@ -12,7 +12,7 @@
  * Contributors: sidocode, kusimo
  * Requires at least: 5.8
  * Requires PHP: 7.4
- * Tested up to: 6.9
+ * Tested up to: 7.1
  * Text Domain: quick-download-button
  *
  * @package quick-download-button
@@ -23,7 +23,7 @@ defined( 'ABSPATH' ) || exit;
 // Define globals properties
 define( 'QDBN__PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'QDBN__PLUGIN_URI', plugin_dir_url( __FILE__ ) );
-define( 'QDBN__VERSION',    '1.4.0' );
+define( 'QDBN__VERSION',    '1.4.1' );
 define( 'QDBN__DB_VERSION', '1.5' );      // bump when schema changes
 
 /**

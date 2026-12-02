@@ -1,1 +1,313 @@
-document.addEventListener("DOMContentLoaded",(function(){"use strict";const e=document.querySelectorAll(".g-btn.f-l");e.length&&e.forEach((function(e){e.addEventListener("click",(function(t){if(t.preventDefault(),e.dataset.qdbRunning)return;const n=e.getAttribute("data-attachment-id"),o=e.getAttribute("data-page-id"),a=e.getAttribute("data-have-external"),d=e.getAttribute("data-target-blank"),l=e.getAttribute("data-spinner"),c=e.getAttribute("data-msg"),s=e.getAttribute("data-member"),i=e.getAttribute("data-external-url"),r=e.hasAttribute("data-qdb-popup"),u="0"!==e.getAttribute("data-qdb-popup-closable"),p=e.getAttribute("data-qdb-btn-id")||"";let b=e.getAttribute("data-validate"),m=e.getAttribute("data-validate-msg");const f=e.closest('[data-plugin-name="qdbn"]'),g=f?f.parentNode:null,v=r&&g?g.querySelector(".qdb-popup-src"):null,q=v?v.innerHTML:"",w={};let N,E,y=!1;if("false"===a&&null===n&&(y=!0,w.msg="No link found in button"),""===i&&null===n&&(y=!0,w.msg="No link found for external URL"),"undefined"!=typeof quick_download_object&&quick_download_object){const e=quick_download_object.qdbn_user_roles;null!==s&&null===b&&(b=e.includes(s)?"1":"0","0"===b&&(m=s+" account required."),document.body.classList.contains("logged-in")&&"loggedin"===s?b="1":"loggedin"===s&&(b="0",m="You must be logged in to download."),"0"===s&&(b="1"))}if(null!==b&&"0"===b&&(y=!0,w.msg=m),y){const t=document.createElement("p");t.className="qdb-info qdb-error",t.textContent=w.msg;const n=e.parentNode.parentNode;if(n.classList.contains("qdbn")){const e=n.nextElementSibling;e&&e.classList.contains("qdb-btn-info")?e.append(t):n.after(t)}return void(e.disabled=!0)}if(null!==i&&""!==i){if("false"===a||""===i){const e=-1===i.indexOf("?")?i+"?download":i;return void window.open(e,"false"===d?"_self":"_blank")}N="external_link",E=i}else N="aid",E=parseInt(n)-parseInt(o);const _=parseInt(l);if(!(!isNaN(_)&&_>0))return void H(N,E);e.dataset.qdbRunning="1";const k=document.createElement("div");k.className="download-loading-container";const A=document.createElement("div");A.className="counterContainer";const L=document.createElement("div");L.className="qdbu-loader";const x=(e.getAttribute("style")||"").match(/#(?:[0-9a-fA-F]{3}){1,2}/g);if(x&&(L.style.borderTopColor=x[0]),A.append(L),k.append(A),c&&""!==c){const e=document.createElement("div");e.className="loading-msg",e.innerHTML=`<span class="msg">${c}</span>`,k.classList.add("have-waiting-message"),k.append(e)}e.parentNode.prepend(k);const h=document.createElement("span");h.className="countdownMsg",A.append(h);let C=null,T=null,j=null;if(r){T=document.createElement("div"),T.className="qdb-popup-overlay",C=document.createElement("div"),C.className="qdb-popup",C.setAttribute("role","dialog"),C.setAttribute("aria-modal","true"),C.setAttribute("aria-label","Download popup");const e=document.createElement("button");e.className="qdb-popup-close",e.setAttribute("aria-label","Close popup"),e.innerHTML="&times;",u||(e.style.display="none");const t=document.createElement("div");t.className="qdb-popup-body",q&&(t.innerHTML=q);const n=document.createElement("div");n.className="qdb-popup-footer",j=document.createElement("span"),j.className="qdb-popup-countdown";const o=document.createElement("span");if(o.className="qdb-popup-footer-text",c&&""!==c&&(o.innerHTML=`<span class="qdb-popup-msg">${c}</span> `),o.append(document.createTextNode("Download starts in "),j,document.createTextNode(" second(s).")),n.append(o),C.append(e,t,n),document.body.append(T,C),document.body.style.overflow="hidden",C.focus&&C.setAttribute("tabindex","-1"),u){const t=function(){C&&C.parentNode&&C.remove(),T&&T.parentNode&&T.remove(),document.body.style.overflow="",C=null,T=null};e.addEventListener("click",t),T.addEventListener("click",t),document.addEventListener("keydown",(function e(n){"Escape"===n.key&&(t(),document.removeEventListener("keydown",e))}))}}const I=[h];function M(e,t){if("undefined"==typeof quick_download_object||!quick_download_object.security)return;let n=quick_download_object.redirecturl+"?_wpnonce="+quick_download_object.security+"&"+e+"="+t;p&&(n+="&qdb_btn_id="+encodeURIComponent(p)),window.open(n,"false"===d?"_self":"_blank")}function H(t,n){const o=new CustomEvent("qdb-before-download",{bubbles:!0,cancelable:!0,detail:{button:e,btnId:p,linkType:t,linkUrl:n,proceed:M}});e.dispatchEvent(o),o.defaultPrevented||M(t,n)}j&&I.push(j),function(e,t,n){t.forEach((function(t){t.textContent=e}));let o=e;const a=setInterval((function(){o--,o>=0?t.forEach((function(e){e.textContent=o})):(clearInterval(a),n())}),1e3)}(_,I,(function(){k.remove(),C&&C.parentNode&&C.remove(),T&&T.parentNode&&T.remove(),document.body.style.overflow="",delete e.dataset.qdbRunning,H(N,E)}))}))}))}));
+document.addEventListener( 'DOMContentLoaded', function () {
+    'use strict';
+
+    const buttons = document.querySelectorAll( '.g-btn.f-l' );
+    if ( ! buttons.length ) return;
+
+    buttons.forEach( function ( qdButton ) {
+
+        qdButton.addEventListener( 'click', function ( event ) {
+            event.preventDefault();
+
+            // Prevent double-click while a countdown is already running
+            if ( qdButton.dataset.qdbRunning ) return;
+
+            // ── data attributes ───────────────────────────────────────────────
+            const attachmentId         = qdButton.getAttribute( 'data-attachment-id' );
+            const downloadPageId       = qdButton.getAttribute( 'data-page-id' );
+            const haveExternal         = qdButton.getAttribute( 'data-have-external' );
+            const targetBlank          = qdButton.getAttribute( 'data-target-blank' );
+            const waitTime             = qdButton.getAttribute( 'data-spinner' );
+            const msg                  = qdButton.getAttribute( 'data-msg' );
+            const member               = qdButton.getAttribute( 'data-member' );
+            const downloadExternalUrl  = qdButton.getAttribute( 'data-external-url' );
+            const usePopup             = qdButton.hasAttribute( 'data-qdb-popup' );
+            const popupClosable        = qdButton.getAttribute( 'data-qdb-popup-closable' ) !== '0';
+            const qdbBtnId             = qdButton.getAttribute( 'data-qdb-btn-id' ) || '';
+            const qdbRef               = qdButton.getAttribute( 'data-qdb-ref' ) || '';
+            const qdbPost              = qdButton.getAttribute( 'data-qdb-post' ) || '0';
+            let   validate             = qdButton.getAttribute( 'data-validate' );
+            let   validateMsg          = qdButton.getAttribute( 'data-validate-msg' );
+
+            // Popup content source — sibling div inside the same wrapper
+            const qdbnEl    = qdButton.closest( '[data-plugin-name="qdbn"]' );
+            const wrapperEl = qdbnEl ? qdbnEl.parentNode : null;
+            const popupSrc  = ( usePopup && wrapperEl )
+                ? wrapperEl.querySelector( '.qdb-popup-src' )
+                : null;
+            const popupHtml = popupSrc ? popupSrc.innerHTML : '';
+
+            // ── validation ────────────────────────────────────────────────────
+            const error    = {};
+            let   haveError = false;
+
+            if ( 'false' === haveExternal && null === attachmentId ) {
+                haveError = true;
+                error.msg = 'No link found in button';
+            }
+
+            if ( '' === downloadExternalUrl && null === attachmentId ) {
+                haveError = true;
+                error.msg = 'No link found for external URL';
+            }
+
+            // Gutenberg member/role check
+            if ( typeof quick_download_object !== 'undefined' && quick_download_object ) {
+                const userRoles = quick_download_object.qdbn_user_roles;
+                if ( null !== member && null === validate ) {
+                    validate = userRoles.includes( member ) ? '1' : '0';
+                    if ( validate === '0' ) validateMsg = member + ' account required.';
+
+                    if ( document.body.classList.contains( 'logged-in' ) && member === 'loggedin' ) {
+                        validate = '1';
+                    } else if ( member === 'loggedin' ) {
+                        validate    = '0';
+                        validateMsg = 'You must be logged in to download.';
+                    }
+
+                    if ( '0' === member ) validate = '1';
+                }
+            }
+
+            if ( null !== validate && '0' === validate ) {
+                haveError = true;
+                error.msg = validateMsg;
+            }
+
+            if ( haveError ) {
+                const errEl       = document.createElement( 'p' );
+                errEl.className   = 'qdb-info qdb-error';
+                errEl.textContent = error.msg;
+                const btnContainer = qdButton.parentNode.parentNode;
+                if ( btnContainer.classList.contains( 'qdbn' ) ) {
+                    const infoEl = btnContainer.nextElementSibling;
+                    if ( infoEl && infoEl.classList.contains( 'qdb-btn-info' ) ) {
+                        infoEl.append( errEl );
+                    } else {
+                        btnContainer.after( errEl );
+                    }
+                }
+                qdButton.disabled = true;
+                return;
+            }
+
+            // ── resolve link type & URL ───────────────────────────────────────
+            let linkType, linkUrl;
+
+            // Downloads go through the site's endpoint using the server-issued
+            // button reference. A button without one (e.g. stale cached HTML)
+            // cannot be downloaded — ask the visitor to refresh.
+            const directOpen = null !== downloadExternalUrl && '' !== downloadExternalUrl && 'false' === haveExternal;
+            if ( ! directOpen && '' === qdbRef ) {
+                const errEl       = document.createElement( 'p' );
+                errEl.className   = 'qdb-info qdb-error';
+                errEl.textContent = 'This download is not available. Please refresh the page and try again.';
+                const btnContainer = qdButton.parentNode.parentNode;
+                if ( btnContainer.classList.contains( 'qdbn' ) ) btnContainer.after( errEl );
+                qdButton.disabled = true;
+                return;
+            }
+
+            if ( null !== downloadExternalUrl && '' !== downloadExternalUrl ) {
+                if ( 'false' !== haveExternal && '' !== downloadExternalUrl ) {
+                    linkType = 'external_link';
+                    linkUrl  = downloadExternalUrl;
+                } else {
+                    const dlUrl = downloadExternalUrl.indexOf( '?' ) === -1
+                        ? downloadExternalUrl + '?download'
+                        : downloadExternalUrl;
+                    window.open( dlUrl, targetBlank === 'false' ? '_self' : '_blank' );
+                    return;
+                }
+            } else {
+                linkType = 'aid';
+                linkUrl  = parseInt( attachmentId ) - parseInt( downloadPageId );
+            }
+
+            // ── wait time ─────────────────────────────────────────────────────
+            const waitInt  = parseInt( waitTime );
+            const haveWait = ! isNaN( waitInt ) && waitInt > 0;
+
+            if ( ! haveWait ) {
+                fireDownload( linkType, linkUrl );
+                return;
+            }
+
+            // Mark button as running to prevent double-click
+            qdButton.dataset.qdbRunning = '1';
+
+            // ── inline loading container ──────────────────────────────────────
+            const loadingContainer = document.createElement( 'div' );
+            loadingContainer.className = 'download-loading-container';
+
+            const counterContainer = document.createElement( 'div' );
+            counterContainer.className = 'counterContainer';
+
+            const loader = document.createElement( 'div' );
+            loader.className = 'qdbu-loader';
+
+            // Match spinner colour to button background
+            const btnStyle  = qdButton.getAttribute( 'style' ) || '';
+            const hexMatch  = btnStyle.match( /#(?:[0-9a-fA-F]{3}){1,2}/g );
+            if ( hexMatch ) loader.style.borderTopColor = hexMatch[ 0 ];
+
+            counterContainer.append( loader );
+            loadingContainer.append( counterContainer );
+
+            if ( msg && '' !== msg ) {
+                const info   = document.createElement( 'div' );
+                info.className = 'loading-msg';
+                info.innerHTML = `<span class="msg">${ msg }</span>`;
+                loadingContainer.classList.add( 'have-waiting-message' );
+                loadingContainer.append( info );
+            }
+
+            const container = qdButton.parentNode;
+            container.prepend( loadingContainer );
+
+            const inlineCountdown = document.createElement( 'span' );
+            inlineCountdown.className = 'countdownMsg';
+            counterContainer.append( inlineCountdown );
+
+            // ── popup modal ───────────────────────────────────────────────────
+            let modal          = null;
+            let overlay        = null;
+            let popupCountdown = null;
+
+            if ( usePopup ) {
+                overlay           = document.createElement( 'div' );
+                overlay.className = 'qdb-popup-overlay';
+
+                modal             = document.createElement( 'div' );
+                modal.className   = 'qdb-popup';
+                modal.setAttribute( 'role', 'dialog' );
+                modal.setAttribute( 'aria-modal', 'true' );
+                modal.setAttribute( 'aria-label', 'Download popup' );
+
+                // Close button — only shown when closable
+                const closeBtn      = document.createElement( 'button' );
+                closeBtn.className  = 'qdb-popup-close';
+                closeBtn.setAttribute( 'aria-label', 'Close popup' );
+                closeBtn.innerHTML  = '&times;';
+                if ( ! popupClosable ) closeBtn.style.display = 'none';
+
+                // Content area
+                const bodyEl      = document.createElement( 'div' );
+                bodyEl.className  = 'qdb-popup-body';
+                if ( popupHtml ) bodyEl.innerHTML = popupHtml;
+
+                // Footer with countdown
+                const footer       = document.createElement( 'div' );
+                footer.className   = 'qdb-popup-footer';
+
+                popupCountdown           = document.createElement( 'span' );
+                popupCountdown.className = 'qdb-popup-countdown';
+
+                const footerText = document.createElement( 'span' );
+                footerText.className = 'qdb-popup-footer-text';
+                if ( msg && '' !== msg ) {
+                    footerText.innerHTML = `<span class="qdb-popup-msg">${ msg }</span> `;
+                }
+                footerText.append(
+                    document.createTextNode( 'Download starts in ' ),
+                    popupCountdown,
+                    document.createTextNode( ' second(s).' )
+                );
+                footer.append( footerText );
+
+                modal.append( closeBtn, bodyEl, footer );
+                document.body.append( overlay, modal );
+                document.body.style.overflow = 'hidden';
+
+                // Trap focus inside modal (accessibility)
+                modal.focus && modal.setAttribute( 'tabindex', '-1' );
+
+                if ( popupClosable ) {
+                    // Dismiss handlers — close the visual modal but let the timer run
+                    const dismissModal = function () {
+                        if ( modal && modal.parentNode )   modal.remove();
+                        if ( overlay && overlay.parentNode ) overlay.remove();
+                        document.body.style.overflow = '';
+                        modal   = null;
+                        overlay = null;
+                    };
+                    closeBtn.addEventListener( 'click', dismissModal );
+                    overlay.addEventListener( 'click', dismissModal );
+
+                    // Keyboard: Escape closes modal
+                    document.addEventListener( 'keydown', function onEsc( e ) {
+                        if ( e.key === 'Escape' ) {
+                            dismissModal();
+                            document.removeEventListener( 'keydown', onEsc );
+                        }
+                    } );
+                }
+            }
+
+            // ── single countdown timer ────────────────────────────────────────
+            const countdownEls = [ inlineCountdown ];
+            if ( popupCountdown ) countdownEls.push( popupCountdown );
+
+            runTimer( waitInt, countdownEls, function () {
+                loadingContainer.remove();
+                if ( modal   && modal.parentNode )   modal.remove();
+                if ( overlay && overlay.parentNode ) overlay.remove();
+                document.body.style.overflow = '';
+                delete qdButton.dataset.qdbRunning;
+                fireDownload( linkType, linkUrl );
+            } );
+
+            // ── helpers ───────────────────────────────────────────────────────
+            function runTimer( seconds, outputs, onComplete ) {
+                outputs.forEach( function ( el ) { el.textContent = seconds; } );
+                let remaining = seconds;
+                const interval = setInterval( function () {
+                    remaining--;
+                    if ( remaining >= 0 ) {
+                        outputs.forEach( function ( el ) { el.textContent = remaining; } );
+                    } else {
+                        clearInterval( interval );
+                        onComplete();
+                    }
+                }, 1000 );
+            }
+
+            function extFileUrl() {
+                if ( typeof quick_download_object === 'undefined' || ! quick_download_object.security || ! qdbRef ) return;
+                const base  = quick_download_object.redirecturl;
+                const dlUrl = base + ( base.indexOf( '?' ) === -1 ? '?' : '&' )
+                    + '_wpnonce=' + encodeURIComponent( quick_download_object.security )
+                    + '&qdb_post=' + encodeURIComponent( qdbPost )
+                    + '&qdb_ref=' + encodeURIComponent( qdbRef );
+                window.open( dlUrl, targetBlank === 'false' ? '_self' : '_blank' );
+            }
+
+            /**
+             * Dispatch a cancelable 'qdb-before-download' event on the button.
+             * Pro plugins can call event.preventDefault() to intercept the download
+             * (e.g. show an email gate or passcode form) and use detail.proceed() to
+             * resume it once the gate is passed.
+             */
+            function fireDownload( type, url ) {
+                const evt = new CustomEvent( 'qdb-before-download', {
+                    bubbles:    true,
+                    cancelable: true,
+                    detail: {
+                        button:   qdButton,
+                        btnId:    qdbBtnId,
+                        linkType: type,
+                        linkUrl:  url,
+                        proceed:  extFileUrl,
+                    },
+                } );
+                qdButton.dispatchEvent( evt );
+                if ( ! evt.defaultPrevented ) {
+                    extFileUrl( type, url );
+                }
+            }
+
+        } ); // click
+
+    } ); // forEach
+
+} ); // DOMContentLoaded

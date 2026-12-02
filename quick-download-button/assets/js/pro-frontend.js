@@ -81,8 +81,8 @@
 
         // 2. Passcode gate — unlock cookie is per-button-id.
         document.querySelectorAll( '[data-qdb-passcode]' ).forEach( function ( btn ) {
-            var btnId = btn.getAttribute( 'data-qdb-btn-id' ) || '';
-            if ( btnId && getCookie( 'qdbp_passcode_' + btnId ) ) {
+            var ref = btn.getAttribute( 'data-qdb-ref' ) || '';
+            if ( ref && getCookie( 'qdbp_pc_' + ref ) ) {
                 btn.removeAttribute( 'data-qdb-passcode' );
                 var wrapper = btn.closest( '[data-plugin-name="qdbn"]' );
                 if ( wrapper && wrapper.parentNode ) {
@@ -188,16 +188,26 @@
     // navigate a pre-opened window without calling proceed() (which would
     // call window.open() again and get blocked).
     //
-    function buildDownloadUrl( linkType, linkUrl, btnId, token ) {
-        if ( typeof quick_download_object === 'undefined' || ! quick_download_object.redirecturl ) {
+    function buildDownloadUrl( button, token ) {
+        var ref = button.getAttribute( 'data-qdb-ref' ) || '';
+        if ( typeof quick_download_object === 'undefined' || ! quick_download_object.redirecturl || ! ref ) {
             return null;
         }
-        var url = quick_download_object.redirecturl
-            + '?_wpnonce=' + quick_download_object.security
-            + '&' + linkType + '=' + linkUrl;
-        if ( btnId ) url += '&qdb_btn_id=' + encodeURIComponent( btnId );
-        if ( token ) url += '&qdbp_token='  + encodeURIComponent( token );
+        var base = quick_download_object.redirecturl;
+        var url  = base + ( base.indexOf( '?' ) === -1 ? '?' : '&' )
+            + '_wpnonce=' + encodeURIComponent( quick_download_object.security )
+            + '&qdb_post=' + encodeURIComponent( button.getAttribute( 'data-qdb-post' ) || '0' )
+            + '&qdb_ref=' + encodeURIComponent( ref );
+        if ( token ) url += '&qdbp_token=' + encodeURIComponent( token );
         return url;
+    }
+
+    /** Server-side button reference sent with gate / token AJAX requests. */
+    function buttonRef( button ) {
+        return {
+            post_id: button.getAttribute( 'data-qdb-post' ) || '0',
+            ref:     button.getAttribute( 'data-qdb-ref' ) || '',
+        };
     }
 
     // ── Pre-open window helpers ────────────────────────────────────────────
@@ -293,7 +303,7 @@
         if ( button.hasAttribute( 'data-qdb-expiry' ) ) {
             proceed( linkType, linkUrl ); // wrapProceedWithToken uses button._qdbpDlWin
         } else {
-            var url = buildDownloadUrl( linkType, linkUrl, btnId );
+            var url = buildDownloadUrl( button );
             if ( url ) {
                 navigatePreOpenedWindow( button, url );
             } else {
@@ -439,9 +449,10 @@
             setSubmitState( submitBtn, true );
             clearError( gateEl );
 
+            var refData = buttonRef( button );
             ajax(
                 'qdbp_verify_passcode',
-                { passcode: code, btn_id: btnId },
+                { passcode: code, btn_id: btnId, post_id: refData.post_id, ref: refData.ref },
                 function () {
                     hideGate( gateEl );
                     button.removeAttribute( 'data-qdb-passcode' );
@@ -456,7 +467,7 @@
                         // wrapProceedWithToken will use button._qdbpDlWin.
                         proceed( linkType, linkUrl );
                     } else {
-                        var url = buildDownloadUrl( linkType, linkUrl, btnId );
+                        var url = buildDownloadUrl( button );
                         if ( url ) {
                             navigatePreOpenedWindow( button, url );
                         } else {
@@ -519,12 +530,13 @@
             // double-click from generating multiple tokens.
             button.disabled = true;
 
+            var refData = buttonRef( button );
             ajax(
                 'qdbp_get_token',
-                { btn_id: btnId },
+                { btn_id: btnId, post_id: refData.post_id, ref: refData.ref },
                 function ( data ) {
                     button.disabled = false;
-                    var url = buildDownloadUrl( linkType, linkUrl, btnId, data.token );
+                    var url = buildDownloadUrl( button, data.token );
                     if ( url ) {
                         if ( button._qdbpDlWin ) {
                             // Use the window pre-opened by the gate submit or click handler.
@@ -538,12 +550,16 @@
                         origProceed( linkType, linkUrl );
                     }
                 },
-                function () {
+                function ( msg ) {
                     button.disabled = false;
                     closePreOpenedWindow( button );
-                    // Token generation failed — fall through without token
-                    // (server will block if btn has strict expiry enforcement).
-                    origProceed( linkType, linkUrl );
+                    // Token generation failed — the server refuses expiring-link
+                    // downloads without a valid token, so show the error instead.
+                    var errEl       = document.createElement( 'p' );
+                    errEl.className = 'qdb-info qdb-error';
+                    errEl.textContent = msg;
+                    var qdbnEl = button.closest( '[data-plugin-name="qdbn"]' );
+                    if ( qdbnEl ) qdbnEl.after( errEl );
                 }
             );
         };

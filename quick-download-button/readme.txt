@@ -4,9 +4,9 @@ Donate link: https://www.buymeacoffee.com/kusimo
 Tags: download button, file download, countdown timer, gutenberg block, access control
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
-Requires at least: 5.6
-Tested up to: 6.9
-Stable tag: 1.4.0
+Requires at least: 5.8
+Tested up to: 7.1
+Stable tag: 1.4.1
 Requires PHP: 7.4
 
 Add stylish download buttons to any post or page — 7 styles, countdown, popup modal, access control. Gutenberg block and shortcode.
@@ -470,6 +470,13 @@ To report issues or contribute, visit the [GitHub repository](https://github.com
 
 == Changelog ==
 
+= 1.4.1 - December 2026 =
+* Security: Fixed an open redirect in the download endpoint. The endpoint no longer accepts a destination URL from the request; it only redirects to the external URL configured on the button. Reported by Fernando Viana via WPScan.
+* Security: Fixed unauthenticated access to media files and bypass of download protections. The endpoint no longer accepts an attachment ID from the request. Downloads now use a server-issued button reference, and passcode, email gate, role restriction, download limit and expiring-link settings are all enforced server-side. Reported via the WordPress.org Plugins Team.
+* Security: Passcode and email-gate unlock cookies are now signed, and passcode attempts are rate-limited.
+* Fixed: `expiry_hours` / `expiry_clicks` shortcode attributes were ignored.
+* Note: if you use a page cache, clear it after updating so download buttons pick up the new links.
+
 = 1.4.0 - April 2026 =
 * New: **Admin dashboard** — dedicated "Quick Download" menu in wp-admin with an Overview panel, Download Log, Leads list, and Settings page.
 * New: **Download analytics** — every button click is recorded in a custom database table. View counts per button from the Download Log screen and export to CSV.
@@ -526,6 +533,9 @@ To report issues or contribute, visit the [GitHub repository](https://github.com
 * New: `wait` and `color_bg` shortcode attributes.
 
 == Upgrade Notice ==
+
+= 1.4.1 =
+Security release: fixes an open redirect and unauthenticated file access / download-protection bypass. Update immediately and clear any page cache afterwards.
 
 = 1.4.0 =
 Adds an admin dashboard, download analytics, download count badge, and extensibility hooks for Pro add-ons. No breaking changes — existing buttons and shortcodes continue to work without modification.

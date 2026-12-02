@@ -92,7 +92,7 @@ class QDBU_QuickDownloadShortCode {
 		$this->a = apply_filters( 'qdb_shortcode_atts', $this->a, $attr );
 
 		global $post;
-		$this->pid          = $post->ID;
+		$this->pid          = ( $post instanceof WP_Post ) ? (int) $post->ID : 0;
 		$this->download_pid = (int) get_option( 'qdbu_quick_download_button_page_id' );
 
 		$this->attachment_id = attachment_url_to_postid( $this->a['url'] );  //get attachment id from URL
@@ -167,6 +167,29 @@ class QDBU_QuickDownloadShortCode {
 
 		// Compute btn_id once so it is available throughout generate_button() and to all Pro filters/actions.
 		$this->a['btn_id'] = substr( md5( $this->pid . '_' . $this->attachment_id . '_' . $this->a['url_external'] ), 0, 12 );
+
+		// Record the button server-side. The download link only carries post ID + ref;
+		// the endpoint derives the file / URL and every gate from this record.
+		$is_internal              = empty( $this->a['url_external'] ) && strpos( $this->a['url'], site_url() ) !== false;
+		$this->a['qdb_post_id']   = $this->pid;
+		$this->a['qdb_ref']       = QDBP_Button_Registry::register(
+			$this->pid,
+			array(
+				'btn_id'          => $this->a['btn_id'],
+				'attachment_id'   => $is_internal ? $this->attachment_id : 0,
+				'external_url'    => $is_internal ? '' : $this->a['url_external'],
+				'user_must_be'    => $this->user_role,
+				'passcode'        => $this->a['passcode'] ?? '',
+				'passcode_error'  => $this->a['passcode_error'] ?? '',
+				'email_gate'      => isset( $this->a['email_gate'] ) && '1' === (string) $this->a['email_gate'],
+				'dl_limit'        => $this->a['dl_limit'] ?? 0,
+				'dl_limit_window' => $this->a['dl_limit_window'] ?? 24,
+				'dl_limit_msg'    => $this->a['dl_limit_msg'] ?? '',
+				'expiry_hours'    => $this->a['expiry_hours'] ?? 0,
+				'expiry_clicks'   => $this->a['expiry_clicks'] ?? 0,
+				'expiry_msg'      => $this->a['expiry_msg'] ?? '',
+			)
+		);
 
 		$hide_size = '' === $this->a['file_size'] ? ' hide-size' : '' ;
 		$hide_file = '' === $this->a['extension'] ? ' hide-file' : '' ;
@@ -253,6 +276,7 @@ class QDBU_QuickDownloadShortCode {
 			<?php if ( $this->popup_content ) : ?>data-qdb-popup="1"<?php endif; ?>
 			<?php if ( $this->popup_content && '0' === $this->popup_closable ) : ?>data-qdb-popup-closable="0"<?php endif; ?>
 			data-qdb-btn-id="<?php echo esc_attr( $this->a['btn_id'] ); ?>"
+			<?php if ( $this->a['qdb_ref'] ) : ?>data-qdb-post="<?php echo esc_attr( $this->a['qdb_post_id'] ); ?>" data-qdb-ref="<?php echo esc_attr( $this->a['qdb_ref'] ); ?>"<?php endif; ?>
 				<?php
 				if ( empty( $this->a['url_external'] ) && strpos( $this->a['url'], site_url()) !== false)  :
 					?>

@@ -9,13 +9,12 @@ defined( 'ABSPATH' ) || exit;
  * qdb_can_download before the file is served (cannot be bypassed).
  *
  * Flow:
- *   1. Render time — injects data-qdb-expiry="1" onto the button and stores
- *      expiry settings in a transient keyed by btn_id.
- *   2. JS click    — Pro frontend calls AJAX qdbp_get_token to obtain a
- *      short-lived signed token, then appends &qdbp_token=TOKEN to the URL.
- *   3. Server side — validate_token() is called by qdb_can_download; if the
- *      token is missing, expired, or click-limited, download is blocked.
- *   4. Post-download — record_click() increments the click counter.
+ *   1. Render time — injects data-qdb-expiry="1" onto the button; expiry
+ *      settings are part of the button's registry entry.
+ *   2. JS click    — frontend calls AJAX qdbp_get_token (post + ref) to obtain
+ *      a signed token, then appends &qdbp_token=TOKEN to the download URL.
+ *   3. Server side — consume_request_token() is called by the download
+ *      endpoint; a missing, foreign, expired or used-up token is refused.
  *
  * Shortcode attributes: expiry_hours, expiry_clicks, expiry_msg
  * Block attributes:     expiryHours,  expiryClicks,  expiryMsg
@@ -32,10 +31,8 @@ class QDBP_Expiring_Links {
             update_option( self::OPTION_SECRET, wp_generate_password( 64, true, true ) );
         }
 
-        add_filter( 'qdb_shortcode_atts',   array( __CLASS__, 'register_atts'  ), 10, 1 );
+        add_filter( 'qdb_shortcode_atts',   array( __CLASS__, 'register_atts'  ), 10, 2 );
         add_filter( 'qdb_button_data_atts', array( __CLASS__, 'add_data_attr'  ), 10, 2 );
-        add_filter( 'qdb_can_download',     array( __CLASS__, 'validate_token' ), 20, 2 );
-        add_action( 'qdb_before_download',  array( __CLASS__, 'record_click'   ), 10, 1 );
 
         add_action( 'wp_ajax_qdbp_get_token',        array( __CLASS__, 'ajax_get_token' ) );
         add_action( 'wp_ajax_nopriv_qdbp_get_token', array( __CLASS__, 'ajax_get_token' ) );
@@ -63,27 +60,8 @@ class QDBP_Expiring_Links {
 
         if ( $hours <= 0 && $clicks <= 0 ) return $extra;
 
-        $btn_id = $atts['btn_id'] ?? '';
-        $msg    = $atts['expiry_msg'] ?? '';
-
-        if ( $btn_id ) {
-            self::store_settings( $btn_id, $hours, $clicks, $msg );
-        }
-
         $extra['data-qdb-expiry'] = '1';
         return $extra;
-    }
-
-    /**
-     * Store per-button expiry settings as a transient so ajax_get_token()
-     * and validate_token() can enforce them without the shortcode attributes.
-     */
-    public static function store_settings( $btn_id, $hours, $clicks, $msg = '' ) {
-        set_transient( 'qdbp_expiry_' . $btn_id, array(
-            'hours'  => (int) $hours,
-            'clicks' => (int) $clicks,
-            'msg'    => $msg,
-        ), self::SETTINGS_TTL );
     }
 
     // ── AJAX: generate a token on demand ───────────────────────────────────
@@ -91,21 +69,23 @@ class QDBP_Expiring_Links {
     public static function ajax_get_token() {
         check_ajax_referer( 'qdbp_nonce', 'security' );
 
-        $btn_id = isset( $_POST['btn_id'] ) ? sanitize_text_field( wp_unslash( $_POST['btn_id'] ) ) : '';
-        if ( ! $btn_id ) {
-            wp_send_json_error( array( 'message' => 'Missing button ID.' ) );
+        $post_id = isset( $_POST['post_id'] ) ? absint( $_POST['post_id'] ) : 0;
+        $ref     = isset( $_POST['ref'] ) ? sanitize_key( wp_unslash( $_POST['ref'] ) ) : '';
+        $button  = $ref ? QDBP_Button_Registry::get( $post_id, $ref ) : null;
+
+        if ( ! $button || ! QDBP_Button_Registry::can_access_post( $post_id ) ) {
+            wp_send_json_error( array( 'message' => __( 'Invalid request. Please refresh the page and try again.', 'quick-download-button' ) ) );
         }
 
-        $settings = get_transient( 'qdbp_expiry_' . $btn_id );
-        if ( ! $settings ) {
-            wp_send_json_error( array( 'message' => 'Expiry settings not found.' ) );
+        if ( $button['expiry_hours'] <= 0 && $button['expiry_clicks'] <= 0 ) {
+            wp_send_json_error( array( 'message' => __( 'This button does not use expiring links.', 'quick-download-button' ) ) );
         }
 
         $token = self::generate_token(
-            $btn_id,
-            (int) $settings['hours'],
-            (int) $settings['clicks'],
-            $settings['msg'] ?? ''
+            $button['btn_id'],
+            (int) $button['expiry_hours'],
+            (int) $button['expiry_clicks'],
+            $button['expiry_msg']
         );
 
         wp_send_json_success( array( 'token' => $token ) );
@@ -149,68 +129,64 @@ class QDBP_Expiring_Links {
     // ── Server-side enforcement ─────────────────────────────────────────────
 
     /**
-     * Validate the token present in the download request.
-     * Only blocks when a token IS present — links without tokens pass through
-     * (non-expiring buttons are unaffected).
+     * Validate and consume the token in the download request.
+     *
+     * Called by the download endpoint with the registered button configuration.
+     * Fails closed: when the button has expiry settings, a valid, unexpired
+     * token issued for this same button is required. One click is claimed
+     * atomically so concurrent requests cannot exceed max_clicks.
+     *
+     * @param  array $button Registered button configuration.
+     * @return true|WP_Error
      */
-    public static function validate_token( $can_download, $context ) {
-        if ( ! $can_download ) return false;
+    public static function consume_request_token( array $button ) {
+        if ( (int) ( $button['expiry_hours'] ?? 0 ) <= 0 && (int) ( $button['expiry_clicks'] ?? 0 ) <= 0 ) {
+            return true; // Not an expiring-link button.
+        }
 
-        $token = isset( $_GET['qdbp_token'] ) ? sanitize_text_field( wp_unslash( $_GET['qdbp_token'] ) ) : '';
-        if ( ! $token ) return $can_download; // No token — not an expiring link.
+        $expired_msg = ! empty( $button['expiry_msg'] )
+            ? $button['expiry_msg']
+            : __( 'This download link has expired.', 'quick-download-button' );
+        $invalid = new WP_Error( 'qdb_token_invalid', __( 'Invalid or expired download link. Please go back and click the download button again.', 'quick-download-button' ), array( 'status' => 403 ) );
+
+        $token = isset( $_GET['qdbp_token'] ) ? sanitize_key( wp_unslash( $_GET['qdbp_token'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+        if ( ! preg_match( '/^[a-f0-9]{32}$/', $token ) ) {
+            return $invalid;
+        }
 
         global $wpdb;
         $table = $wpdb->prefix . self::TABLE;
         $row   = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE token = %s LIMIT 1", $token ) ); // phpcs:ignore
 
         if ( ! $row ) {
-            wp_die(
-                esc_html__( 'Invalid or expired download link.', 'quick-download-button' ),
-                esc_html__( 'Link Invalid', 'quick-download-button' ),
-                array( 'response' => 403 )
-            );
+            return $invalid;
         }
 
         $secret = get_option( self::OPTION_SECRET );
         if ( ! hash_equals( hash_hmac( 'sha256', $row->token, $secret ), $row->signature ) ) {
-            wp_die(
-                esc_html__( 'Invalid download link.', 'quick-download-button' ),
-                esc_html__( 'Link Invalid', 'quick-download-button' ),
-                array( 'response' => 403 )
-            );
+            return $invalid;
         }
 
-        $expiry_msg = ! empty( $row->expiry_msg )
-            ? $row->expiry_msg
-            : __( 'This download link has expired.', 'quick-download-button' );
-
-        if ( $row->expires_at && strtotime( $row->expires_at ) < time() ) {
-            wp_die(
-                esc_html( $expiry_msg ),
-                esc_html__( 'Link Expired', 'quick-download-button' ),
-                array( 'response' => 403 )
-            );
+        // The token must have been issued for this button.
+        if ( ! hash_equals( (string) $button['btn_id'], (string) $row->btn_id ) ) {
+            return $invalid;
         }
 
-        if ( $row->max_clicks > 0 && $row->click_count >= $row->max_clicks ) {
-            wp_die(
-                esc_html( $expiry_msg ),
-                esc_html__( 'Download Limit Reached', 'quick-download-button' ),
-                array( 'response' => 403 )
-            );
+        if ( $row->expires_at && strtotime( $row->expires_at . ' UTC' ) < time() ) {
+            return new WP_Error( 'qdb_token_expired', $expired_msg, array( 'status' => 403 ) );
+        }
+
+        // Atomically claim one click.
+        $claimed = $wpdb->query( $wpdb->prepare( // phpcs:ignore
+            "UPDATE {$table} SET click_count = click_count + 1 WHERE token = %s AND ( max_clicks = 0 OR click_count < max_clicks )",
+            $token
+        ) );
+
+        if ( ! $claimed ) {
+            return new WP_Error( 'qdb_token_used', $expired_msg, array( 'status' => 403 ) );
         }
 
         return true;
-    }
-
-    /** Increment click count after a valid download. */
-    public static function record_click( $context ) {
-        $token = isset( $_GET['qdbp_token'] ) ? sanitize_text_field( wp_unslash( $_GET['qdbp_token'] ) ) : '';
-        if ( ! $token ) return;
-
-        global $wpdb;
-        $table = $wpdb->prefix . self::TABLE;
-        $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET click_count = click_count + 1 WHERE token = %s", $token ) ); // phpcs:ignore
     }
 
     // ── Token cleanup ──────────────────────────────────────────────────────
@@ -227,7 +203,7 @@ class QDBP_Expiring_Links {
                 "DELETE FROM {$table}
                  WHERE ( expires_at IS NOT NULL AND expires_at < %s )
                     OR ( max_clicks > 0 AND click_count >= max_clicks )",
-                current_time( 'mysql' )
+                current_time( 'mysql', true ) // expires_at is stored in UTC.
             )
         );
     }

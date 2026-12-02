@@ -24,6 +24,8 @@ document.addEventListener( 'DOMContentLoaded', function () {
             const usePopup             = qdButton.hasAttribute( 'data-qdb-popup' );
             const popupClosable        = qdButton.getAttribute( 'data-qdb-popup-closable' ) !== '0';
             const qdbBtnId             = qdButton.getAttribute( 'data-qdb-btn-id' ) || '';
+            const qdbRef               = qdButton.getAttribute( 'data-qdb-ref' ) || '';
+            const qdbPost              = qdButton.getAttribute( 'data-qdb-post' ) || '0';
             let   validate             = qdButton.getAttribute( 'data-validate' );
             let   validateMsg          = qdButton.getAttribute( 'data-validate-msg' );
 
@@ -91,6 +93,20 @@ document.addEventListener( 'DOMContentLoaded', function () {
 
             // ── resolve link type & URL ───────────────────────────────────────
             let linkType, linkUrl;
+
+            // Downloads go through the site's endpoint using the server-issued
+            // button reference. A button without one (e.g. stale cached HTML)
+            // cannot be downloaded — ask the visitor to refresh.
+            const directOpen = null !== downloadExternalUrl && '' !== downloadExternalUrl && 'false' === haveExternal;
+            if ( ! directOpen && '' === qdbRef ) {
+                const errEl       = document.createElement( 'p' );
+                errEl.className   = 'qdb-info qdb-error';
+                errEl.textContent = 'This download is not available. Please refresh the page and try again.';
+                const btnContainer = qdButton.parentNode.parentNode;
+                if ( btnContainer.classList.contains( 'qdbn' ) ) btnContainer.after( errEl );
+                qdButton.disabled = true;
+                return;
+            }
 
             if ( null !== downloadExternalUrl && '' !== downloadExternalUrl ) {
                 if ( 'false' !== haveExternal && '' !== downloadExternalUrl ) {
@@ -256,12 +272,13 @@ document.addEventListener( 'DOMContentLoaded', function () {
                 }, 1000 );
             }
 
-            function extFileUrl( type, url ) {
-                if ( typeof quick_download_object === 'undefined' || ! quick_download_object.security ) return;
-                let dlUrl = quick_download_object.redirecturl
-                    + '?_wpnonce=' + quick_download_object.security
-                    + '&' + type + '=' + url;
-                if ( qdbBtnId ) dlUrl += '&qdb_btn_id=' + encodeURIComponent( qdbBtnId );
+            function extFileUrl() {
+                if ( typeof quick_download_object === 'undefined' || ! quick_download_object.security || ! qdbRef ) return;
+                const base  = quick_download_object.redirecturl;
+                const dlUrl = base + ( base.indexOf( '?' ) === -1 ? '?' : '&' )
+                    + '_wpnonce=' + encodeURIComponent( quick_download_object.security )
+                    + '&qdb_post=' + encodeURIComponent( qdbPost )
+                    + '&qdb_ref=' + encodeURIComponent( qdbRef );
                 window.open( dlUrl, targetBlank === 'false' ? '_self' : '_blank' );
             }
 

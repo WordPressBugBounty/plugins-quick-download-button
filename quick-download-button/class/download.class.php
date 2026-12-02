@@ -43,18 +43,13 @@ class QDBU_DownloadFile {
 
 			header( 'Content-Description: File Transfer' );
 			header( 'Content-Type: application/octet-stream' );
-			header( 'Content-Disposition: attachment; filename="' . basename( $file_path ) . '"', true, 200 );
+			header( 'Content-Disposition: attachment; filename="' . str_replace( array( '"', "\r", "\n" ), '', basename( $file_path ) ) . '"', true, 200 );
 			header( 'Expires: 0' );
 			header( 'Cache-Control: must-revalidate' );
 			header( 'Pragma: public' );
 			header( 'Content-Length: ' . filesize( $file_path ) );
 			readfile( $file_path );
 			exit;
-	}
-
-	public function download_from_external_url( $url ) {
-		header( 'Location: ' . $url ); // Direct to location
-		exit;
 	}
 
 
